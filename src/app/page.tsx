@@ -138,7 +138,7 @@ function ChessSynthApp() {
                 style={{
                   background: `linear-gradient(135deg, ${t.light} 50%, ${t.dark} 50%)`,
                 }}
-                onClick={() => { updateStats((s) => ({ ...s, theme: key })); toast(`${t.name} board theme applied`, "info"); }}
+                onClick={() => { updateStats((s) => ({ ...s, theme: key, themeChosen: true })); toast(`${t.name} board theme applied`, "info"); }}
               />
             ))}
           </div>

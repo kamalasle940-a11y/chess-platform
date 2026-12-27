@@ -10,6 +10,8 @@ export interface Stats {
   dailySolvedDate: string;
   sound: boolean;
   theme: string;
+  /** Set once the user explicitly picks a board theme. */
+  themeChosen?: boolean;
 }
 
 const KEY = "chesssynth-stats-v1";
@@ -33,7 +35,14 @@ export function loadStats(): Stats {
   try {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return DEFAULT_STATS;
-    return { ...DEFAULT_STATS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    // Classic green is the default board. Older saves may carry the old
+    // brown default — migrate those to green unless the user explicitly
+    // picked a theme (themeChosen), so a deliberate brown choice sticks.
+    if (parsed.theme === "brown" && !parsed.themeChosen) {
+      parsed.theme = "green";
+    }
+    return { ...DEFAULT_STATS, ...parsed };
   } catch {
     return DEFAULT_STATS;
   }
