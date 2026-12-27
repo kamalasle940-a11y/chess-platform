@@ -85,8 +85,26 @@ export const supabaseConfigured = Boolean(url && anonKey);
 
 let client: SupabaseClient | null = null;
 
+/** Parse implicit-flow tokens out of an OAuth redirect hash fragment. */
+export function parseAuthHash(hash: string): {
+  accessToken: string | null;
+  refreshToken: string | null;
+  error: string | null;
+} {
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  return {
+    accessToken: params.get("access_token"),
+    refreshToken: params.get("refresh_token"),
+    error: params.get("error_description") || params.get("error"),
+  };
+}
+
 export function getSupabase(): SupabaseClient | null {
   if (!supabaseConfigured) return null;
+  // Singleton on globalThis so separate route bundles / HMR reloads share
+  // ONE client (and one auth lock) instead of racing each other.
+  const g = globalThis as typeof globalThis & { __chessSynthSupabase?: SupabaseClient };
+  if (!client && g.__chessSynthSupabase) client = g.__chessSynthSupabase;
   if (!client) {
     client = createClient(url!, anonKey!, {
       auth: {
@@ -96,9 +114,15 @@ export function getSupabase(): SupabaseClient | null {
         flowType: "implicit",
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        // OFF on purpose: /auth/callback parses the hash and calls
+        // setSession() itself, awaiting persistence before redirecting.
+        // With detectSessionInUrl on, the library parsed the hash in the
+        // background while the callback stripped it and redirected home —
+        // the session never landed in storage, so home showed signed-out.
+        detectSessionInUrl: false,
       },
     });
+    g.__chessSynthSupabase = client;
   }
   return client;
 }

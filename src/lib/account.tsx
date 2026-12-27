@@ -137,7 +137,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
     supabase.auth.getSession().then(({ data }) => applySession(data.session?.user ?? null));
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      void applySession(session?.user ?? null);
+      // Defer out of the auth callback: calling supabase queries (profile
+      // fetch/upsert) synchronously inside onAuthStateChange can deadlock
+      // on supabase-js's auth lock, leaving the UI stuck signed-out.
+      const u = session?.user ?? null;
+      window.setTimeout(() => void applySession(u), 0);
     });
     return () => {
       cancelled = true;
