@@ -90,7 +90,10 @@ export function getSupabase(): SupabaseClient | null {
   if (!client) {
     client = createClient(url!, anonKey!, {
       auth: {
-        flowType: "pkce",
+        // Implicit flow: OAuth returns tokens in the URL hash, so no PKCE
+        // code verifier needs to survive in storage (that broke sign-in when
+        // the flow finished in a different tab/browser context).
+        flowType: "implicit",
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
