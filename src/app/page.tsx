@@ -19,14 +19,14 @@ import { Stats, DEFAULT_STATS, loadStats, saveStats } from "@/lib/storage";
 
 type View = "home" | "online" | "play" | "puzzles" | "lessons" | "analysis" | "leaderboard" | "profile" | "auth";
 
-const NAV: { id: View; label: string; icon: string }[] = [
+const NAV: { id: View; label: string; icon: string; sub?: string; section?: string }[] = [
   { id: "home", label: "Home", icon: "🏠" },
-  { id: "online", label: "Play Online", icon: "🌐" },
-  { id: "play", label: "Play", icon: "🤖" },
-  { id: "puzzles", label: "Puzzles", icon: "🧩" },
+  { id: "online", label: "Play Online", icon: "🌐", sub: "Rated · real people", section: "Play" },
+  { id: "play", label: "Play Bots", icon: "🤖", sub: "Unrated · vs computer" },
+  { id: "puzzles", label: "Puzzles", icon: "🧩", section: "Learn" },
   { id: "lessons", label: "Lessons", icon: "📚" },
   { id: "analysis", label: "Analysis", icon: "🔬" },
-  { id: "leaderboard", label: "Leaderboard", icon: "🏆" },
+  { id: "leaderboard", label: "Leaderboard", icon: "🏆", section: "You" },
   { id: "profile", label: "My Profile", icon: "👤" },
 ];
 
@@ -92,13 +92,16 @@ function ChessSynthApp() {
         </div>
         <nav className="nav">
           {NAV.map((item) => (
-            <button
-              key={item.id}
-              className={`nav-item ${view === item.id ? "active" : ""}`}
-              onClick={() => setView(item.id)}
-            >
-              <span className="nav-icon">{item.icon}</span> {item.label}
-            </button>
+            <span key={item.id} className="nav-entry">
+              {item.section && <span className="nav-section">{item.section}</span>}
+              <button
+                className={`nav-item ${view === item.id ? "active" : ""}`}
+                onClick={() => setView(item.id)}
+              >
+                <span className="nav-icon">{item.icon}</span>
+                <span className="nav-label">{item.label}{item.sub && <small>{item.sub}</small>}</span>
+              </button>
+            </span>
           ))}
         </nav>
         <div className="sidebar-account">
@@ -157,14 +160,22 @@ function ChessSynthApp() {
                   puzzles, learn classic openings, and analyse every game with the
                   built-in engine.
                 </p>
+                <div className="play-cards">
+                  <button className="play-card play-card-online" onClick={() => setView("online")}>
+                    <span className="play-card-icon">🌐</span>
+                    <span className="play-card-title">Play Online</span>
+                    <span className="play-card-sub">Rated games vs real people · Elo on the line</span>
+                    <span className="play-card-cta">Find a game →</span>
+                  </button>
+                  <button className="play-card play-card-bots" onClick={() => setView("play")}>
+                    <span className="play-card-icon">🤖</span>
+                    <span className="play-card-title">Play Bots</span>
+                    <span className="play-card-sub">Unrated vs computer · 8 levels, 400–2500</span>
+                    <span className="play-card-cta">Choose a bot →</span>
+                  </button>
+                </div>
                 <div className="button-row">
-                  <button className="btn btn-primary btn-big" onClick={() => setView("online")}>
-                    🌐 Play Online
-                  </button>
-                  <button className="btn btn-big" onClick={() => setView("play")}>
-                    🤖 Play vs Computer
-                  </button>
-                  <button className="btn btn-big" onClick={() => setView("puzzles")}>
+                  <button className="btn" onClick={() => setView("puzzles")}>
                     🧩 Solve Puzzles
                   </button>
                 </div>
@@ -227,7 +238,7 @@ function ChessSynthApp() {
               </button>
               <button className="feature-card" onClick={() => setView("play")}>
                 <span className="feature-icon">🤖</span>
-                <h3>Play the Computer</h3>
+                <h3>Play Bots</h3>
                 <p>8 levels from Beginner (400) to Grandmaster (2500). Bullet, Blitz, Rapid or unlimited — with clocks, resign, draw offers and rematches.</p>
               </button>
               <button

@@ -54,6 +54,7 @@ export default function PlayView({
   const [review, setReview] = useState<ReviewData | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [viewPly, setViewPly] = useState<number | null>(null);
+  const [botThinking, setBotThinking] = useState(false);
   const recordedRef = useRef(false);
   const lastTickRef = useRef<number>(Date.now());
   const level = LEVELS[levelIdx];
@@ -157,17 +158,25 @@ export default function PlayView({
     setPhase("playing");
   }
 
-  // Engine move
+  // Engine move — with a natural human-like thinking pause. The bot never
+  // replies instantly: 600–2000ms, longer for higher levels and busier
+  // positions, so premoves have time to be set.
   useEffect(() => {
-    if (phase !== "playing") return;
+    if (phase !== "playing") { setBotThinking(false); return; }
     const chess = chessRef.current;
-    if (chess.turn() === playerColor || chess.isGameOver()) return;
+    if (chess.turn() === playerColor || chess.isGameOver()) { setBotThinking(false); return; }
+    setBotThinking(true);
+    const legalCount = chess.moves().length;
+    const inCheck = chess.inCheck() ? 250 : 0;
+    const delay = Math.min(2000, Math.max(600,
+      650 + levelIdx * 130 + legalCount * 9 + inCheck + Math.random() * 550));
     const timer = setTimeout(() => {
       const move = findLevelMove(chess.fen(), level);
+      setBotThinking(false);
       if (move) applyMove(move.from, move.to, move.promotion);
-    }, 350 + Math.random() * 450);
-    return () => clearTimeout(timer);
-  }, [fen, phase, playerColor, level, applyMove]);
+    }, delay);
+    return () => { clearTimeout(timer); setBotThinking(false); };
+  }, [fen, phase, playerColor, level, levelIdx, applyMove]);
 
   // Clocks
   useEffect(() => {
@@ -299,7 +308,7 @@ export default function PlayView({
         <div className="player-info">
           <span className={`avatar ${color}`}>{isPlayer ? "🧑" : "🤖"}</span>
           <div>
-            <div className="player-name">{name}</div>
+            <div className="player-name">{name}{!isPlayer && botThinking && phase === "playing" ? <span className="thinking-dots" aria-label="thinking"><span>.</span><span>.</span><span>.</span></span> : null}</div>
             <CapturedRow pieces={pieces} color={capturedColor as "w" | "b"} advantage={advantage} />
           </div>
         </div>
@@ -322,6 +331,7 @@ export default function PlayView({
           lastMove={viewPly === null ? lastMove : null}
           theme={theme}
           onIllegal={() => playSound("illegal", stats.sound)}
+          allowPremove
         />
         {playerBar(bottomColor)}
         {viewPly !== null && (
@@ -334,7 +344,8 @@ export default function PlayView({
       <div className="side-panel">
         {phase === "setup" && (
           <>
-            <h2>Play vs Computer</h2>
+            <h2>🤖 Play Bots</h2>
+            <p className="muted small">Unrated games vs the computer. For rated Elo vs real people, use Play Online.</p>
             <label className="field-label">Difficulty</label>
             <div className="level-grid">
               {LEVELS.map((l, i) => (
@@ -381,6 +392,7 @@ export default function PlayView({
                 : result}
             </h2>
             {phase === "over" && <p className="result-detail">{resultDetail}</p>}
+            {phase === "playing" && botThinking && <p className="muted small">Bot is thinking — you can premove: tap your piece, then its square. Right-click cancels.</p>}
             {message && <p className="message">{message}</p>}
             <MoveList
               moves={history}

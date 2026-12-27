@@ -779,7 +779,7 @@ export default function OnlineView({
               {isMe ? " · you" : ""}
             </span>
             <br />
-            <CapturedRow pieces={capturedPieces} color={color} advantage={advantage} />
+            <CapturedRow pieces={capturedPieces} color={color === "w" ? "b" : "w"} advantage={advantage} />
           </span>
         </div>
         <span
@@ -798,7 +798,8 @@ export default function OnlineView({
         <Board
           fen={game.fen}
           orientation={myColor}
-          interactive={game.status === "active" && turn === myColor ? myColor : null}
+          interactive={game.status === "active" ? myColor : null}
+          allowPremove
           onMove={handleMove}
           lastMove={lastMove}
           theme={theme}
@@ -813,7 +814,7 @@ export default function OnlineView({
         </h2>
         {game.status === "active" && (
           <p className="muted">
-            {turn === myColor ? "Your move." : `Waiting for ${oppName ?? "opponent"}…`}
+            {turn === myColor ? "Your move." : `Waiting for ${oppName ?? "opponent"}… you can premove (tap piece, then square; right-click cancels).`}
             {chess.inCheck() ? " Check!" : ""}
           </p>
         )}

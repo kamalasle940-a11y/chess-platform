@@ -9,8 +9,8 @@
 
 export type PieceType = "k" | "q" | "r" | "b" | "n" | "p";
 
-const W = "#f8f8f8";
-const B = "#111111";
+const W = "#ffffff";
+const B = "#000000";
 const S = "#000000";
 
 function Pawn({ white }: { white: boolean }) {
@@ -158,7 +158,7 @@ export default function Piece({
     <svg
       className={`piece-svg ${className}`}
       style={style}
-      viewBox="0 0 45 45"
+      viewBox="1 1 43 43"
       role="img"
       aria-label={`${color === "w" ? "White" : "Black"} ${type}`}
     >
