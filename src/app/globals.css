@@ -531,3 +531,28 @@ p { line-height: 1.5; }
 .leaderboard-table thead th { color: var(--muted); border-bottom: 2px solid var(--panel-2); }
 .leaderboard-table tbody tr:nth-child(even) { background: var(--bg-dark); }
 .leaderboard-table tbody tr.me { background: rgba(129, 182, 76, 0.22); font-weight: 700; }
+
+/* ---------- Online multiplayer ---------- */
+.online-lobby { max-width: 640px; margin: 0 auto; }
+.online-find { width: 100%; margin-top: 6px; }
+.online-divider {
+  text-align: center; color: var(--muted); margin: 20px 0 6px; font-size: 0.9rem;
+}
+.online-code-input { text-transform: uppercase; letter-spacing: 0.15em; font-weight: 700; }
+.online-searching { text-align: center; }
+.online-center-row { justify-content: center; }
+.spinner {
+  width: 54px; height: 54px; margin: 10px auto 18px;
+  border-radius: 50%;
+  border: 6px solid var(--panel-2);
+  border-top-color: var(--accent);
+  animation: online-spin 0.9s linear infinite;
+}
+@keyframes online-spin { to { transform: rotate(360deg); } }
+.challenge-code {
+  font-size: 2.4rem; font-weight: 800; letter-spacing: 0.35em;
+  background: var(--bg-dark); border-radius: var(--radius);
+  padding: 14px 10px 14px 24px; margin: 16px auto; max-width: 340px;
+}
+.online-result { margin-bottom: 8px; }
+.online-result h3 { font-size: 1.5rem; }

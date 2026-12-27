@@ -37,6 +37,8 @@ interface AccountState {
   recordPuzzle: (solved: boolean, puzzleRating: number, firstSolve: boolean) => Promise<void>;
   fetchLeaderboard: (kind: "rating" | "puzzle") => Promise<Profile[]>;
   fetchRecentGames: () => Promise<GameRow[]>;
+  /** Re-read my profile from the DB (e.g. after an online game moved my Elo). */
+  refreshProfile: () => Promise<void>;
 }
 
 const AccountContext = createContext<AccountState | null>(null);
@@ -271,6 +273,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return error || !data ? [] : (data as GameRow[]);
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    const supabase = getSupabase();
+    const current = profileRef.current;
+    if (!supabase || !current) return;
+    const { data } = await supabase.from("profiles").select("*").eq("id", current.id).maybeSingle();
+    if (data) setProfile(data as Profile);
+  }, []);
+
   return (
     <AccountContext.Provider
       value={{
@@ -287,6 +297,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         recordPuzzle,
         fetchLeaderboard,
         fetchRecentGames,
+        refreshProfile,
       }}
     >
       {children}

@@ -9,14 +9,16 @@ import AnalysisView from "@/components/AnalysisView";
 import AuthView from "@/components/AuthView";
 import LeaderboardView from "@/components/LeaderboardView";
 import ProfileView from "@/components/ProfileView";
+import OnlineView from "@/components/OnlineView";
 import { AccountProvider, useAccount } from "@/lib/account";
 import { dailyPuzzle } from "@/lib/puzzles";
 import { Stats, DEFAULT_STATS, loadStats, saveStats } from "@/lib/storage";
 
-type View = "home" | "play" | "puzzles" | "lessons" | "analysis" | "leaderboard" | "profile" | "auth";
+type View = "home" | "online" | "play" | "puzzles" | "lessons" | "analysis" | "leaderboard" | "profile" | "auth";
 
 const NAV: { id: View; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "🏠" },
+  { id: "online", label: "Play Online", icon: "🌐" },
   { id: "play", label: "Play", icon: "♟️" },
   { id: "puzzles", label: "Puzzles", icon: "🧩" },
   { id: "lessons", label: "Lessons", icon: "📚" },
@@ -41,6 +43,7 @@ function ChessSynthApp() {
 
   useEffect(() => {
     setStats(loadStats());
+    if (new URLSearchParams(window.location.search).get("challenge")) setView("online");
   }, []);
 
   // Signed in: the DB profile is the source of truth for rating/record.
@@ -152,7 +155,10 @@ function ChessSynthApp() {
                   built-in engine.
                 </p>
                 <div className="button-row">
-                  <button className="btn btn-primary btn-big" onClick={() => setView("play")}>
+                  <button className="btn btn-primary btn-big" onClick={() => setView("online")}>
+                    🌐 Play Online
+                  </button>
+                  <button className="btn btn-big" onClick={() => setView("play")}>
                     ♟️ Play vs Computer
                   </button>
                   <button className="btn btn-big" onClick={() => setView("puzzles")}>
@@ -188,6 +194,11 @@ function ChessSynthApp() {
             </div>
 
             <div className="feature-grid">
+              <button className="feature-card" onClick={() => setView("online")}>
+                <span className="feature-icon">🌐</span>
+                <h3>Play Online</h3>
+                <p>Rated Bullet, Blitz and Rapid against real people — matchmaking, challenge links for friends, live clocks and Elo that only moves vs humans.</p>
+              </button>
               <button className="feature-card" onClick={() => setView("play")}>
                 <span className="feature-icon">🤖</span>
                 <h3>Play the Computer</h3>
@@ -221,6 +232,9 @@ function ChessSynthApp() {
           </div>
         )}
 
+        {view === "online" && (
+          <OnlineView theme={stats.theme} sound={stats.sound} onSignIn={() => setView("auth")} />
+        )}
         {view === "play" && (
           <PlayView stats={stats} updateStats={updateStats} theme={stats.theme} onGameEnd={(input) => void account.recordGame(input)} />
         )}

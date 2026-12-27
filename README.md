@@ -15,6 +15,13 @@ npm start       # serve the production build
 
 ## Features
 
+- **Play Online** — rated Bullet 1/3, Blitz 5, Rapid 10 vs real people
+  (sign-in required): matchmaking queue (oldest waiter matched), challenge
+  code/link to play a friend, live clocks with flagging, resign, draw
+  offers, rematch with colours swapped, disconnect detection + claim win.
+  Moves sync via Supabase Realtime with polling fallback; Elo (K=32) is
+  applied to both players exactly once by a server-side RPC — bot games
+  stay unrated.
 - **Play vs Computer** — 8 difficulty levels (400–2500) powered by an
   original minimax engine (alpha-beta pruning, piece-square tables,
   quiescence search). Bullet 1/3, Blitz 5, Rapid 10 and Unlimited time
@@ -46,8 +53,10 @@ Next.js 15, React 19, TypeScript, chess.js for move rules. The engine
 
 ## Accounts setup (Supabase)
 
-1. Create a Supabase project and run `supabase/schema.sql` in the SQL editor
-   (creates `profiles` + `games` tables with row-level security).
+1. Create a Supabase project and run `supabase/schema.sql`, then
+   `supabase/schema2.sql`, in the SQL editor (profiles/games, then
+   matchmaking/online_games + rating RPCs, all with row-level security;
+   schema2 also adds the tables to the Realtime publication).
 2. Copy `.env.example` to `.env.local` and fill in
    `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    (Project Settings → API). Set the same vars in Vercel for production.
