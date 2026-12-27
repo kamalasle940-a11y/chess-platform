@@ -1,4 +1,5 @@
 "use client";
+import { toast } from "@/lib/toast";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
@@ -91,7 +92,7 @@ export default function AnalysisView({ theme, sound }: { theme: string; sound: b
 
   async function copyFen() {
     try {
-      await navigator.clipboard.writeText(fen);
+      await navigator.clipboard.writeText(fen); toast("FEN copied");
       setMessage("FEN copied.");
     } catch {
       setMessage("Clipboard blocked by browser.");

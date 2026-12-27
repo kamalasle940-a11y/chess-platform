@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Board, { THEMES } from "@/components/Board";
+import Piece from "@/components/Pieces";
+import { Toasts } from "@/components/shared";
+import { toast } from "@/lib/toast";
 import PlayView from "@/components/PlayView";
 import PuzzlesView from "@/components/PuzzlesView";
 import LessonsView from "@/components/LessonsView";
@@ -19,7 +22,7 @@ type View = "home" | "online" | "play" | "puzzles" | "lessons" | "analysis" | "l
 const NAV: { id: View; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "🏠" },
   { id: "online", label: "Play Online", icon: "🌐" },
-  { id: "play", label: "Play", icon: "♟️" },
+  { id: "play", label: "Play", icon: "🤖" },
   { id: "puzzles", label: "Puzzles", icon: "🧩" },
   { id: "lessons", label: "Lessons", icon: "📚" },
   { id: "analysis", label: "Analysis", icon: "🔬" },
@@ -82,7 +85,7 @@ function ChessSynthApp() {
     <div className="app">
       <aside className="sidebar">
         <div className="logo" onClick={() => setView("home")}>
-          <span className="logo-piece">♞</span>
+          <span className="logo-piece"><Piece type="n" color="w" /></span>
           <span>
             Chess<span className="logo-accent">Synth</span>
           </span>
@@ -110,7 +113,7 @@ function ChessSynthApp() {
           )}
         </div>
         <div className="sidebar-stats">
-          <div>♟️ Online rating <strong>{stats.rating}</strong></div>
+          <div>🏆 Online rating <strong>{stats.rating}</strong></div>
           <div>🧩 Puzzles <strong>{stats.puzzleRating}</strong> 🔥{stats.puzzleStreak}</div>
         </div>
         <div className="sidebar-settings">
@@ -132,14 +135,14 @@ function ChessSynthApp() {
                 style={{
                   background: `linear-gradient(135deg, ${t.light} 50%, ${t.dark} 50%)`,
                 }}
-                onClick={() => updateStats((s) => ({ ...s, theme: key }))}
+                onClick={() => { updateStats((s) => ({ ...s, theme: key })); toast(`${t.name} board theme applied`, "info"); }}
               />
             ))}
           </div>
         </div>
       </aside>
 
-      <main className="main">
+      <main className="main view-enter" key={view}>
         {view === "home" && (
           <div className="home">
             <div className="hero">
@@ -159,7 +162,7 @@ function ChessSynthApp() {
                     🌐 Play Online
                   </button>
                   <button className="btn btn-big" onClick={() => setView("play")}>
-                    ♟️ Play vs Computer
+                    🤖 Play vs Computer
                   </button>
                   <button className="btn btn-big" onClick={() => setView("puzzles")}>
                     🧩 Solve Puzzles
@@ -193,6 +196,29 @@ function ChessSynthApp() {
               </div>
             </div>
 
+
+            <section className="dashboard-panel">
+              <div className="dash-head"><h2>Your progress</h2><span className="muted small">Keep the streak alive</span></div>
+              <div className="dash-grid">
+                <div className="dash-card">
+                  <div className="ring" style={{ background: `conic-gradient(var(--accent) ${(stats.wins + stats.losses + stats.draws) ? Math.round((stats.wins / Math.max(1, stats.wins + stats.losses + stats.draws)) * 360) : 0}deg, rgba(255,255,255,.08) 0deg)` }}>
+                    <span>{(stats.wins + stats.losses + stats.draws) ? Math.round((stats.wins / Math.max(1, stats.wins + stats.losses + stats.draws)) * 100) : 0}%</span>
+                  </div>
+                  <div><strong>Win rate</strong><p className="muted small">{stats.wins}W · {stats.draws}D · {stats.losses}L</p></div>
+                </div>
+                <div className="dash-card dash-bars">
+                  <strong>Puzzle rating {stats.puzzleRating}</strong>
+                  <div className="bar"><span style={{ width: `${Math.min(100, Math.max(4, (stats.puzzleRating - 400) / 21))}%` }} /></div>
+                  <p className="muted small">{stats.solvedPuzzles.length} solved · 🔥 {stats.puzzleStreak} streak · best {stats.puzzleBestStreak}</p>
+                  <div className="spark" aria-hidden="true">{[35,48,42,60,55,72,66,84].map((h,i)=>(<span key={i} style={{height:`${h}%`}} />))}</div>
+                </div>
+                <button className="dash-card dash-cta" onClick={() => { setDailyKey((k) => k + 1); setView("puzzles"); }}>
+                  <span className="feature-icon">📅</span>
+                  <div><strong>Daily puzzle {dailyDone ? "✓ done" : ""}</strong><p className="muted small">“{daily.title}” · {daily.theme} · {daily.rating}</p></div>
+                  <span className="dash-arrow">→</span>
+                </button>
+              </div>
+            </section>
             <div className="feature-grid">
               <button className="feature-card" onClick={() => setView("online")}>
                 <span className="feature-icon">🌐</span>
@@ -259,6 +285,14 @@ function ChessSynthApp() {
           {account.profile ? `Signed in as ${account.profile.username} — games saved to your account; rating comes from online games.` : "Guest mode: stats are stored locally in your browser. Sign in to save them to an account."}
         </footer>
       </main>
+      <nav className="bottom-nav" aria-label="Primary">
+        {NAV.filter((n) => ["home","online","play","puzzles","profile"].includes(n.id)).map((item) => (
+          <button key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)}>
+            <span>{item.icon}</span><small>{item.id === "online" ? "Online" : item.id === "profile" ? "Profile" : item.label}</small>
+          </button>
+        ))}
+      </nav>
+      <Toasts />
     </div>
   );
 }

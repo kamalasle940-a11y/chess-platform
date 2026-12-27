@@ -83,7 +83,7 @@ export default function ProfileView({
 
       <h3>Recent games</h3>
       {games.length === 0 ? (
-        <p className="muted">No saved games yet — play the computer and your results land here.</p>
+        <div className="empty-state"><span className="empty-icon">♟️</span><p>No saved games yet — play the computer or go online and your results land here.</p></div>
       ) : (
         <table className="leaderboard-table">
           <thead>
@@ -103,7 +103,7 @@ export default function ProfileView({
                 <td>
                   {g.opponent} ({g.opponent_rating})
                 </td>
-                <td>{g.color === "w" ? "♔ White" : "♚ Black"}</td>
+                <td>{g.color === "w" ? "⚪ White" : "⚫ Black"}</td>
                 <td>{g.time_control}</td>
                 <td>
                   {g.opponent.startsWith("Computer")

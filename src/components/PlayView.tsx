@@ -1,4 +1,5 @@
 "use client";
+import { toast } from "@/lib/toast";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
@@ -224,7 +225,7 @@ export default function PlayView({
   async function copyPgn() {
     try {
       await navigator.clipboard.writeText(buildPgn());
-      setMessage("PGN copied to clipboard.");
+      setMessage("PGN copied to clipboard."); toast("PGN copied");
     } catch {
       setMessage("Could not copy — your browser blocked clipboard access.");
     }

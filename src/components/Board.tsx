@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
+import Piece from "./Pieces";
 
 export const THEMES: Record<string, { name: string; light: string; dark: string }> = {
   green: { name: "Tournament Green", light: "#eeeed2", dark: "#769656" },
@@ -12,9 +13,6 @@ export const THEMES: Record<string, { name: string; light: string; dark: string 
   coral: { name: "Coral", light: "#fbe8dd", dark: "#d18b6a" },
 };
 
-const GLYPHS: Record<string, string> = {
-  k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟",
-};
 
 export interface BoardProps {
   fen: string;
@@ -156,6 +154,23 @@ export default function Board({
 
   const dragPiece = drag ? chess.get(drag.from as never) : null;
 
+  // Slide animation: when a move lands, animate the piece from->to.
+  const [anim, setAnim] = useState<{ from: string; to: string; type: string; color: "w" | "b"; go: boolean } | null>(null);
+  const prevFen = useRef(fen);
+  useEffect(() => {
+    const changed = prevFen.current !== fen;
+    prevFen.current = fen;
+    if (!changed || !lastMove || drag) return;
+    const dest = chess.get(lastMove.to as never);
+    if (!dest) return;
+    setAnim({ from: lastMove.from, to: lastMove.to, type: dest.type, color: dest.color, go: false });
+    const raf = requestAnimationFrame(() => requestAnimationFrame(() =>
+      setAnim((a) => (a ? { ...a, go: true } : a))));
+    const done = setTimeout(() => setAnim(null), 240);
+    return () => { cancelAnimationFrame(raf); clearTimeout(done); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fen]);
+
   return (
     <div
       ref={boardRef}
@@ -179,7 +194,7 @@ export default function Board({
             <div
               key={square}
               className="square"
-              style={{ background: isLight ? colors.light : colors.dark }}
+              style={{ background: `linear-gradient(145deg, ${isLight ? colors.light : colors.dark}, ${isLight ? colors.light : colors.dark} 55%, rgba(0,0,0,0.07))` }}
               onPointerDown={(e) => handlePointerDown(square, e)}
             >
               {isLast && <div className="sq-overlay last" />}
@@ -199,12 +214,8 @@ export default function Board({
               {target !== undefined && !piece && <div className="dot" />}
               {target !== undefined && piece && <div className="capture-ring" />}
               {piece && (
-                <span
-                  className={`piece ${piece === piece.toUpperCase() ? "white-piece" : "black-piece"}`}
-                  style={{ opacity: isDragSource ? 0.35 : 1 }}
-                >
-                  {GLYPHS[piece.toLowerCase()]}
-                </span>
+                <Piece type={piece.toLowerCase()} color={piece === piece.toUpperCase() ? "w" : "b"}
+                  className="piece" style={{ opacity: isDragSource ? 0.3 : anim && anim.to === square ? 0 : 1 }} />
               )}
             </div>
           );
@@ -228,12 +239,17 @@ export default function Board({
           />
         </svg>
       )}
+      {anim && (
+        <span className="move-anim" style={{
+          left: `${(anim.go ? squareCenter(anim.to).x : squareCenter(anim.from).x) - 6.25}%`,
+          top: `${(anim.go ? squareCenter(anim.to).y : squareCenter(anim.from).y) - 6.25}%`,
+        }}>
+          <Piece type={anim.type} color={anim.color} className="piece" />
+        </span>
+      )}
       {drag && dragPiece && (
-        <span
-          className={`piece drag-ghost ${dragPiece.color === "w" ? "white-piece" : "black-piece"}`}
-          style={{ left: drag.x, top: drag.y }}
-        >
-          {GLYPHS[dragPiece.type]}
+        <span className="drag-ghost" style={{ left: drag.x, top: drag.y }}>
+          <Piece type={dragPiece.type} color={dragPiece.color} className="piece" />
         </span>
       )}
       {promotion && (
@@ -244,14 +260,14 @@ export default function Board({
               {["q", "r", "b", "n"].map((p) => (
                 <button
                   key={p}
-                  className={`promotion-btn ${chess.turn() === "w" ? "white-piece" : "black-piece"}`}
+                  className="promotion-btn" aria-label={`Promote to ${p}`}
                   onClick={() => {
                     onMove?.(promotion.from, promotion.to, p);
                     setPromotion(null);
                     setSelected(null);
                   }}
                 >
-                  {GLYPHS[p]}
+                  <Piece type={p} color={chess.turn()} />
                 </button>
               ))}
             </div>

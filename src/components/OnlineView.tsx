@@ -1,4 +1,5 @@
 "use client";
+import { toast } from "@/lib/toast";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
@@ -420,7 +421,7 @@ export default function OnlineView({
 
   const copyText = useCallback(async (text: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(text); toast("Copied — send it to your opponent");
       setCopied(label);
       setTimeout(() => setCopied(""), 2000);
     } catch {

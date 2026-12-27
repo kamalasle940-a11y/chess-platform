@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "./shared";
 
 import { useEffect, useState } from "react";
 import { useAccount } from "@/lib/account";
@@ -60,9 +61,9 @@ export default function LeaderboardView({ onSignIn }: { onSignIn: () => void }) 
         </button>
       </div>
       {loading ? (
-        <p className="muted">Loading…</p>
+        <Skeleton rows={6} />
       ) : rows.length === 0 ? (
-        <p className="muted">No players yet — be the first on the board!</p>
+        <div className="empty-state"><span className="empty-icon">🏆</span><p>No players yet — be the first on the board!</p></div>
       ) : (
         <table className="leaderboard-table">
           <thead>

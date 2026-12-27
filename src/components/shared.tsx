@@ -1,10 +1,9 @@
 "use client";
 
 import { formatEval } from "@/lib/engine";
+import Piece from "./Pieces";
+import { useEffect, useState } from "react";
 
-export const PIECE_GLYPHS: Record<string, string> = {
-  k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟",
-};
 const VALUES: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
 export function capturedFromFen(fen: string): { byWhite: string[]; byBlack: string[]; diff: number } {
@@ -31,9 +30,7 @@ export function CapturedRow({ pieces, color, advantage }: { pieces: string[]; co
   return (
     <span className="captured-row">
       {pieces.map((p, i) => (
-        <span key={i} className={color === "w" ? "white-piece" : "black-piece"}>
-          {PIECE_GLYPHS[p]}
-        </span>
+        <span key={i} className="captured-piece"><Piece type={p} color={color} /></span>
       ))}
       {advantage > 0 && <span className="material-adv">+{advantage}</span>}
     </span>
@@ -71,7 +68,7 @@ export function MoveList({
     c === "blunder" ? " ??" : c === "mistake" ? " ?" : c === "inaccuracy" ? " ?!" : c === "best" ? " ★" : "";
   return (
     <div className="move-list">
-      {rows.length === 0 && <p className="muted">No moves yet.</p>}
+      {rows.length === 0 && <div className="empty-state"><span className="empty-icon">♟️</span><p>No moves yet — White to play.</p></div>}
       {rows.map((row) => (
         <div key={row.num} className="move-row">
           <span className="move-num">{row.num}.</span>
@@ -107,4 +104,36 @@ export function formatClock(ms: number): string {
     return `${m}:${String(s).padStart(2, "0")}.${tenths}`;
   }
   return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function Toasts() {
+  const [items, setItems] = useState<{ id: number; message: string; kind: string }[]>([]);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail;
+      setItems((prev) => [...prev.slice(-3), d]);
+      setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== d.id)), 3400);
+    };
+    window.addEventListener("chesssynth-toast", on);
+    return () => window.removeEventListener("chesssynth-toast", on);
+  }, []);
+  return (
+    <div className="toasts" aria-live="polite">
+      {items.map((t) => (
+        <div key={t.id} className={`toast toast-${t.kind}`}>
+          <span>{t.kind === "error" ? "⚠️" : t.kind === "info" ? "ℹ️" : "✅"}</span> {t.message}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Skeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="skeleton-wrap" aria-label="Loading">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="skeleton-row" style={{ width: `${92 - i * 7}%` }} />
+      ))}
+    </div>
+  );
 }
