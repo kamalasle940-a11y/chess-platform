@@ -8,8 +8,8 @@ import { CapturedRow, EvalBar, MoveList, capturedFromFen } from "./shared";
 import { evaluateFen, findBestMove, formatEval } from "@/lib/engine";
 import { playSound } from "@/lib/sound";
 
-export default function AnalysisView({ theme, sound }: { theme: string; sound: boolean }) {
-  const chessRef = useRef(new Chess());
+export default function AnalysisView({ theme, sound, initialFen }: { theme: string; sound: boolean; initialFen?: string | null }) {
+  const chessRef = useRef((() => { try { return initialFen ? new Chess(initialFen) : new Chess(); } catch { return new Chess(); } })());
   const [fen, setFen] = useState(chessRef.current.fen());
   const [history, setHistory] = useState<string[]>([]);
   const [orientation, setOrientation] = useState<"w" | "b">("w");

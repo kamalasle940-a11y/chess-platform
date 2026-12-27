@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Chess } from "chess.js";
 import Board, { THEMES } from "@/components/Board";
 import Piece from "@/components/Pieces";
 import { Toasts } from "@/components/shared";
@@ -17,21 +18,51 @@ import FriendsView from "@/components/FriendsView";
 import { usePendingFriendRequests } from "@/lib/friends";
 import { AccountProvider, useAccount } from "@/lib/account";
 import { dailyPuzzle } from "@/lib/puzzles";
+import { OPENINGS } from "@/lib/openings";
+import type { GameRow, Profile } from "@/lib/supabase";
 import { Stats, DEFAULT_STATS, loadStats, saveStats } from "@/lib/storage";
 
 type View = "home" | "online" | "play" | "puzzles" | "lessons" | "analysis" | "friends" | "leaderboard" | "profile" | "auth";
 
-const NAV: { id: View; label: string; icon: string; sub?: string; section?: string }[] = [
-  { id: "home", label: "Home", icon: "🏠" },
-  { id: "online", label: "Play Online", icon: "🌐", sub: "Rated · real people", section: "Play" },
-  { id: "play", label: "Play Bots", icon: "🤖", sub: "Unrated · vs computer" },
-  { id: "puzzles", label: "Puzzles", icon: "🧩", section: "Learn" },
-  { id: "lessons", label: "Lessons", icon: "📚" },
-  { id: "analysis", label: "Analysis", icon: "🔬" },
-  { id: "friends", label: "Friends", icon: "👥", section: "You" },
+const NAV: { id: View; label: string; icon: string; sub?: string }[] = [
+  { id: "online", label: "Play", icon: "♟️", sub: "Online · rated" },
+  { id: "play", label: "Play Bots", icon: "🤖", sub: "Unrated" },
+  { id: "puzzles", label: "Puzzles", icon: "🧩" },
+  { id: "lessons", label: "Learn", icon: "🎓", sub: "Lessons" },
+  { id: "friends", label: "Friends", icon: "👥" },
   { id: "leaderboard", label: "Leaderboard", icon: "🏆" },
-  { id: "profile", label: "My Profile", icon: "👤" },
+  { id: "analysis", label: "Analysis", icon: "🔬" },
 ];
+
+const HOME_TCS = [1, 3, 5, 10];
+const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+interface LastGame {
+  opponent: string;
+  opponentRating?: number;
+  result: "win" | "loss" | "draw";
+  color: "w" | "b";
+  movesPgn: string;
+}
+
+function fenFromPgn(pgn: string): string {
+  try {
+    const chess = new Chess();
+    chess.loadPgn(pgn);
+    return chess.fen();
+  } catch {
+    return START_FEN;
+  }
+}
+
+/** Small non-interactive board preview for dashboard cards. */
+function MiniBoard({ fen, orientation = "w", theme }: { fen: string; orientation?: "w" | "b"; theme: string }) {
+  return (
+    <div className="mini-board" aria-hidden="true">
+      <Board fen={fen} orientation={orientation} interactive={null} theme={theme} />
+    </div>
+  );
+}
 
 export default function Home() {
   return (
@@ -47,17 +78,35 @@ function ChessSynthApp() {
   const [stats, setStats] = useState<Stats>(DEFAULT_STATS);
   const [dailyKey, setDailyKey] = useState(0);
   const [onlineGameId, setOnlineGameId] = useState<string | null>(null);
+  const [homeTc, setHomeTc] = useState(5);
+  const [onlineTc, setOnlineTc] = useState(5);
+  const [onlineAutoFind, setOnlineAutoFind] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [lastGame, setLastGame] = useState<LastGame | null>(null);
+  const [analysisFen, setAnalysisFen] = useState<string | null>(null);
+  const [lessonId, setLessonId] = useState<string | null>(null);
+  const [leaders, setLeaders] = useState<Profile[]>([]);
   const pendingFriendRequests = usePendingFriendRequests(account.profile?.id ?? null);
 
   useEffect(() => {
     setStats(loadStats());
+    try {
+      const savedTc = Number(window.localStorage.getItem("chesssynth-online-tc"));
+      if (HOME_TCS.includes(savedTc)) { setHomeTc(savedTc); setOnlineTc(savedTc); }
+      const raw = window.localStorage.getItem("chesssynth-last-game");
+      if (raw) setLastGame(JSON.parse(raw) as LastGame);
+    } catch { /* ignore */ }
     if (new URLSearchParams(window.location.search).get("challenge")) setView("online");
   }, []);
 
+  // Leaving Play Online clears the one-shot auto-matchmaking flag, so
+  // coming back later lands in the lobby instead of searching again.
+  useEffect(() => {
+    if (view !== "online") setOnlineAutoFind(false);
+  }, [view]);
+
   // Signed in: the DB profile is the source of truth for rating/record.
-  // Mirror it into local stats (puzzle Elo starts from it; online rating
-  // is display-only here since bot games are unrated), and guest mode
-  // keeps working offline afterwards.
   const profile = account.profile;
   useEffect(() => {
     if (!profile) return;
@@ -75,6 +124,27 @@ function ChessSynthApp() {
     });
   }, [profile]);
 
+  // Dashboard data: leaderboard preview + most recent saved game.
+  const { fetchLeaderboard, fetchRecentGames } = account;
+  useEffect(() => {
+    let cancelled = false;
+    fetchLeaderboard("rating").then((rows) => { if (!cancelled) setLeaders(rows); });
+    if (profile) {
+      fetchRecentGames().then((rows: GameRow[]) => {
+        if (cancelled || rows.length === 0) return;
+        const g = rows[0];
+        setLastGame((prev) => prev ?? {
+          opponent: g.opponent,
+          opponentRating: g.opponent_rating,
+          result: g.result,
+          color: g.color,
+          movesPgn: g.moves_pgn,
+        });
+      });
+    }
+    return () => { cancelled = true; };
+  }, [fetchLeaderboard, fetchRecentGames, profile]);
+
   const updateStats = useCallback((fn: (s: Stats) => Stats) => {
     setStats((prev) => {
       const next = fn(prev);
@@ -85,197 +155,317 @@ function ChessSynthApp() {
 
   const daily = dailyPuzzle();
   const dailyDone = stats.dailySolvedDate === new Date().toDateString();
+  const streak = stats.puzzleStreak;
+  const username = profile?.username ?? "Guest player";
+  const displayRating = profile?.rating ?? stats.rating;
+  const totalGames = stats.wins + stats.losses + stats.draws;
+  const winRate = totalGames ? Math.round((stats.wins / totalGames) * 100) : 0;
+
+  // "Next lesson" rotates through openings as puzzles get solved / days pass.
+  const nextLesson = useMemo(() => {
+    const day = Math.floor(Date.now() / 86400000);
+    return OPENINGS[(day + stats.solvedPuzzles.length) % OPENINGS.length];
+  }, [stats.solvedPuzzles.length]);
+  const lessonFen = useMemo(() => {
+    const chess = new Chess();
+    for (const san of nextLesson.moves.slice(0, 6)) {
+      try { chess.move(san); } catch { break; }
+    }
+    return chess.fen();
+  }, [nextLesson]);
+
+  const reviewFen = lastGame ? fenFromPgn(lastGame.movesPgn) : START_FEN;
+  const recommended = profile
+    ? leaders
+        .filter((p) => p.id !== profile.id)
+        .sort((a, b) => Math.abs(a.rating - profile.rating) - Math.abs(b.rating - profile.rating))
+        .slice(0, 4)
+    : [];
+
+  function startOnlineGame() {
+    try { window.localStorage.setItem("chesssynth-online-tc", String(homeTc)); } catch { /* ignore */ }
+    setOnlineTc(homeTc);
+    setOnlineGameId(null);
+    setOnlineAutoFind(true);
+    setView("online");
+  }
+
+  function go(next: View) {
+    setMoreOpen(false);
+    setView(next);
+  }
 
   return (
     <div className="app">
       <aside className="sidebar">
-        <div className="logo" onClick={() => setView("home")}>
+        <div className="logo" onClick={() => go("home")} role="button" aria-label="ChessSynth home">
           <span className="logo-piece"><Piece type="n" color="w" /></span>
-          <span>
-            Chess<span className="logo-accent">Synth</span>
-          </span>
+          <span>Chess<span className="logo-accent">Synth</span></span>
         </div>
-        <nav className="nav">
+        <nav className="nav" aria-label="Main">
           {NAV.map((item) => (
-            <span key={item.id} className="nav-entry">
-              {item.section && <span className="nav-section">{item.section}</span>}
-              <button
-                className={`nav-item ${view === item.id ? "active" : ""}`}
-                onClick={() => setView(item.id)}
-              >
-                <span className="nav-icon">{item.icon}</span>
-                <span className="nav-label">{item.label}{item.sub && <small>{item.sub}</small>}</span>
-                {item.id === "friends" && pendingFriendRequests > 0 && (
-                  <span className="nav-badge" aria-label={`${pendingFriendRequests} pending friend requests`}>
-                    {pendingFriendRequests}
-                  </span>
-                )}
-              </button>
-            </span>
+            <button
+              key={item.id}
+              className={`nav-item ${view === item.id ? "active" : ""}`}
+              onClick={() => go(item.id)}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              <span className="nav-label">{item.label}{item.sub && <small>{item.sub}</small>}</span>
+              {item.id === "friends" && pendingFriendRequests > 0 && (
+                <span className="nav-badge" aria-label={`${pendingFriendRequests} pending friend requests`}>
+                  {pendingFriendRequests}
+                </span>
+              )}
+            </button>
           ))}
+          <button
+            className={`nav-item ${moreOpen ? "active" : ""}`}
+            onClick={() => setMoreOpen((o) => !o)}
+            aria-expanded={moreOpen}
+          >
+            <span className="nav-icon">☰</span>
+            <span className="nav-label">More</span>
+            <span className="nav-chevron">{moreOpen ? "▴" : "▾"}</span>
+          </button>
+          {moreOpen && (
+            <div className="sidebar-more">
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  checked={stats.sound}
+                  onChange={(e) => updateStats((s) => ({ ...s, sound: e.target.checked }))}
+                />
+                Sound
+              </label>
+              <span className="field-label">Board theme</span>
+              <div className="theme-row">
+                {Object.entries(THEMES).map(([key, t]) => (
+                  <button
+                    key={key}
+                    title={t.name}
+                    aria-label={`${t.name} board theme`}
+                    className={`theme-swatch ${stats.theme === key ? "active" : ""}`}
+                    style={{ background: `linear-gradient(135deg, ${t.light} 50%, ${t.dark} 50%)` }}
+                    onClick={() => { updateStats((s) => ({ ...s, theme: key, themeChosen: true })); toast(`${t.name} board theme applied`, "info"); }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
         </nav>
-        <div className="sidebar-account">
-          {account.profile ? (
-            <button className="account-chip" onClick={() => setView("profile")}>
-              👤 {account.profile.username} · <strong>{account.profile.rating}</strong>
+
+        <div className="sidebar-bottom">
+          <form
+            className="sidebar-search"
+            onSubmit={(e) => { e.preventDefault(); go("friends"); }}
+          >
+            <span aria-hidden="true">🔍</span>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search players"
+              aria-label="Search players"
+            />
+          </form>
+          {profile ? (
+            <button className="sidebar-profile" onClick={() => go("profile")}>
+              <span className="dash-avatar dash-avatar-sm">{profile.username.slice(0, 1).toUpperCase()}</span>
+              <span className="sidebar-profile-text">
+                <strong>{profile.username}</strong>
+                <small>{profile.rating} · Online</small>
+              </span>
             </button>
           ) : (
-            <button className="btn btn-primary account-signin" onClick={() => setView("auth")}>
+            <button className="btn btn-primary account-signin" onClick={() => go("auth")}>
               {account.loading ? "Loading…" : "Sign in"}
             </button>
           )}
-        </div>
-        <div className="sidebar-stats">
-          <div>🏆 Online rating <strong>{stats.rating}</strong></div>
-          <div>🧩 Puzzles <strong>{stats.puzzleRating}</strong> 🔥{stats.puzzleStreak}</div>
-        </div>
-        <div className="sidebar-settings">
-          <label className="toggle-row">
-            <input
-              type="checkbox"
-              checked={stats.sound}
-              onChange={(e) => updateStats((s) => ({ ...s, sound: e.target.checked }))}
-            />
-            Sound
-          </label>
-          <label className="field-label">Board theme</label>
-          <div className="theme-row">
-            {Object.entries(THEMES).map(([key, t]) => (
-              <button
-                key={key}
-                title={t.name}
-                className={`theme-swatch ${stats.theme === key ? "active" : ""}`}
-                style={{
-                  background: `linear-gradient(135deg, ${t.light} 50%, ${t.dark} 50%)`,
-                }}
-                onClick={() => { updateStats((s) => ({ ...s, theme: key, themeChosen: true })); toast(`${t.name} board theme applied`, "info"); }}
-              />
-            ))}
-          </div>
         </div>
       </aside>
 
       <main className="main view-enter" key={view}>
         {view === "home" && (
-          <div className="home">
-            <div className="hero">
-              <div className="hero-text">
-                <h1>
-                  Play chess.
-                  <br />
-                  Get <span className="logo-accent">better</span> every day.
-                </h1>
-                <p>
-                  Battle the computer at 8 difficulty levels, sharpen your tactics with
-                  puzzles, learn classic openings, and analyse every game with the
-                  built-in engine.
-                </p>
-                <div className="play-cards">
-                  <button className="play-card play-card-online" onClick={() => setView("online")}>
-                    <span className="play-card-icon">🌐</span>
-                    <span className="play-card-title">Play Online</span>
-                    <span className="play-card-sub">Rated games vs real people · Elo on the line</span>
-                    <span className="play-card-cta">Find a game →</span>
-                  </button>
-                  <button className="play-card play-card-bots" onClick={() => setView("play")}>
-                    <span className="play-card-icon">🤖</span>
-                    <span className="play-card-title">Play Bots</span>
-                    <span className="play-card-sub">Unrated vs computer · 8 levels, 400–2500</span>
-                    <span className="play-card-cta">Choose a bot →</span>
-                  </button>
-                </div>
-                <div className="button-row">
-                  <button className="btn" onClick={() => setView("puzzles")}>
-                    🧩 Solve Puzzles
-                  </button>
-                </div>
-                <div className="stat-cards">
-                  <div className="stat-card">
-                    <strong>{stats.rating}</strong>
-                    <span>Online rating</span>
-                    <small>{stats.wins}W · {stats.losses}L · {stats.draws}D vs computer · bot games unrated</small>
-                  </div>
-                  <div className="stat-card">
-                    <strong>{stats.puzzleRating}</strong>
-                    <span>Puzzle rating</span>
-                    <small>🔥 {stats.puzzleStreak} streak · best {stats.puzzleBestStreak}</small>
-                  </div>
-                  <div className="stat-card">
-                    <strong>{stats.solvedPuzzles.length}</strong>
-                    <span>Puzzles solved</span>
-                    <small>{dailyDone ? "Daily done ✓" : "Daily waiting…"}</small>
-                  </div>
-                </div>
-              </div>
-              <div className="hero-board">
-                <Board
-                  fen="r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1"
-                  orientation="w"
-                  interactive={null}
-                  theme={stats.theme}
-                />
-              </div>
-            </div>
-
-
-            <section className="dashboard-panel">
-              <div className="dash-head"><h2>Your progress</h2><span className="muted small">Keep the streak alive</span></div>
-              <div className="dash-grid">
-                <div className="dash-card">
-                  <div className="ring" style={{ background: `conic-gradient(var(--accent) ${(stats.wins + stats.losses + stats.draws) ? Math.round((stats.wins / Math.max(1, stats.wins + stats.losses + stats.draws)) * 360) : 0}deg, rgba(255,255,255,.08) 0deg)` }}>
-                    <span>{(stats.wins + stats.losses + stats.draws) ? Math.round((stats.wins / Math.max(1, stats.wins + stats.losses + stats.draws)) * 100) : 0}%</span>
-                  </div>
-                  <div><strong>Win rate</strong><p className="muted small">{stats.wins}W · {stats.draws}D · {stats.losses}L</p></div>
-                </div>
-                <div className="dash-card dash-bars">
-                  <strong>Puzzle rating {stats.puzzleRating}</strong>
-                  <div className="bar"><span style={{ width: `${Math.min(100, Math.max(4, (stats.puzzleRating - 400) / 21))}%` }} /></div>
-                  <p className="muted small">{stats.solvedPuzzles.length} solved · 🔥 {stats.puzzleStreak} streak · best {stats.puzzleBestStreak}</p>
-                  <div className="spark" aria-hidden="true">{[35,48,42,60,55,72,66,84].map((h,i)=>(<span key={i} style={{height:`${h}%`}} />))}</div>
-                </div>
-                <button className="dash-card dash-cta" onClick={() => { setDailyKey((k) => k + 1); setView("puzzles"); }}>
-                  <span className="feature-icon">📅</span>
-                  <div><strong>Daily puzzle {dailyDone ? "✓ done" : ""}</strong><p className="muted small">“{daily.title}” · {daily.theme} · {daily.rating}</p></div>
-                  <span className="dash-arrow">→</span>
-                </button>
-              </div>
-            </section>
-            <div className="feature-grid">
-              <button className="feature-card" onClick={() => setView("online")}>
-                <span className="feature-icon">🌐</span>
-                <h3>Play Online</h3>
-                <p>Rated Bullet, Blitz and Rapid against real people — matchmaking, challenge links for friends, live clocks and Elo that only moves vs humans.</p>
-              </button>
-              <button className="feature-card" onClick={() => setView("play")}>
-                <span className="feature-icon">🤖</span>
-                <h3>Play Bots</h3>
-                <p>8 levels from Beginner (400) to Grandmaster (2500). Bullet, Blitz, Rapid or unlimited — with clocks, resign, draw offers and rematches.</p>
+          <div className="home dashboard">
+            <header className="dash-topbar">
+              <button className="dash-user" onClick={() => go(profile ? "profile" : "auth")}>
+                <span className="dash-avatar">{username.slice(0, 1).toUpperCase()}</span>
+                <span className="dash-user-text">
+                  <strong>{username}</strong>
+                  <small>♟️ {displayRating} online rating{profile ? "" : " · guest"}</small>
+                </span>
               </button>
               <button
-                className="feature-card"
-                onClick={() => {
-                  setDailyKey((k) => k + 1);
-                  setView("puzzles");
-                }}
+                className="dash-streak"
+                onClick={() => { setDailyKey((k) => k + 1); go("puzzles"); }}
+                title="Daily puzzle streak"
               >
-                <span className="feature-icon">📅</span>
-                <h3>Daily Puzzle {dailyDone ? "✓" : ""}</h3>
-                <p>
-                  Today: “{daily.title}” ({daily.theme}, rated {daily.rating}).
-                  {dailyDone ? " Solved — nice work!" : " Can you find the winning move?"}
-                </p>
+                🔥 {streak > 0 ? `${streak} Day Streak` : "Start your streak"}
               </button>
-              <button className="feature-card" onClick={() => setView("lessons")}>
-                <span className="feature-icon">📚</span>
-                <h3>Opening Lessons</h3>
-                <p>Step through 12 classic openings move by move — Italian, Sicilian, London, King's Indian and more — with the key ideas explained.</p>
-              </button>
-              <button className="feature-card" onClick={() => setView("analysis")}>
-                <span className="feature-icon">🔬</span>
-                <h3>Analysis Board</h3>
-                <p>Free-play both sides with a live evaluation bar and best-move arrow from the ChessSynth engine. Load any position by FEN.</p>
-              </button>
-            </div>
+            </header>
+
+            <section className="dash-grid-main">
+              <div className="dash-play-panel">
+                <h2>Play Online</h2>
+                <div className="dash-tc-row" role="group" aria-label="Time control">
+                  {HOME_TCS.map((minutes) => (
+                    <button
+                      key={minutes}
+                      className={`dash-tc-chip ${homeTc === minutes ? "active" : ""}`}
+                      onClick={() => setHomeTc(minutes)}
+                      aria-pressed={homeTc === minutes}
+                    >
+                      {minutes} min
+                    </button>
+                  ))}
+                </div>
+                <button className="btn btn-primary dash-start" onClick={startOnlineGame}>
+                  Start Game
+                </button>
+                <div className="dash-play-stack">
+                  <button className="dash-stack-btn" onClick={() => { setOnlineTc(homeTc); setOnlineAutoFind(false); go("online"); }}>
+                    <span>🌐</span> Play Online
+                  </button>
+                  <button className="dash-stack-btn" onClick={() => go("play")}>
+                    <span>🤖</span> Play Bots
+                  </button>
+                  <button className="dash-stack-btn" onClick={() => go("friends")}>
+                    <span>🤝</span> Play a Friend
+                    {pendingFriendRequests > 0 && <span className="nav-badge">{pendingFriendRequests}</span>}
+                  </button>
+                  <button className="dash-stack-btn" onClick={() => { setAnalysisFen(null); go("analysis"); }}>
+                    <span>🔬</span> Analysis
+                  </button>
+                </div>
+              </div>
+
+              <article className="dash-board-card">
+                <MiniBoard
+                  fen={daily.fen}
+                  orientation={daily.fen.split(" ")[1] === "b" ? "b" : "w"}
+                  theme={stats.theme}
+                />
+                <div className="dash-card-meta">
+                  <span className="dash-card-icon">🧩</span>
+                  <div>
+                    <strong>{stats.puzzleRating}</strong>
+                    <span className="dash-flame"> 🔥 {streak}</span>
+                    <small>Daily puzzle · “{daily.title}”{dailyDone ? " · done ✓" : ""}</small>
+                  </div>
+                </div>
+                <div className="bar"><span style={{ width: `${Math.min(100, Math.max(4, (stats.puzzleRating - 400) / 21))}%` }} /></div>
+                <button className="btn dash-card-btn" onClick={() => { setDailyKey((k) => k + 1); go("puzzles"); }}>
+                  Solve Puzzles
+                </button>
+              </article>
+
+              <article className="dash-board-card">
+                <MiniBoard fen={lessonFen} orientation={nextLesson.forColor === "Black" ? "b" : "w"} theme={stats.theme} />
+                <div className="dash-card-meta">
+                  <span className="dash-card-icon">🎓</span>
+                  <div>
+                    <strong>{nextLesson.name}</strong>
+                    <small>{nextLesson.eco} · Opening lesson for {nextLesson.forColor}</small>
+                  </div>
+                </div>
+                <button className="btn dash-card-btn" onClick={() => { setLessonId(nextLesson.id); go("lessons"); }}>
+                  Next Lesson
+                </button>
+              </article>
+
+              <article className="dash-board-card">
+                <MiniBoard fen={reviewFen} orientation={lastGame?.color ?? "w"} theme={stats.theme} />
+                <div className="dash-card-meta">
+                  <span className="dash-card-icon">📋</span>
+                  <div>
+                    <strong>{lastGame ? `vs ${lastGame.opponent}` : "No games yet"}</strong>
+                    <small>
+                      {lastGame
+                        ? `${lastGame.result === "win" ? "You won" : lastGame.result === "loss" ? "You lost" : "Draw"}${lastGame.opponentRating ? ` · opponent ${lastGame.opponentRating}` : ""}`
+                        : "Play a game, then review it here"}
+                    </small>
+                  </div>
+                </div>
+                <button
+                  className="btn dash-card-btn"
+                  onClick={() => { setAnalysisFen(lastGame ? reviewFen : null); go("analysis"); }}
+                >
+                  Review Game
+                </button>
+              </article>
+            </section>
+
+            <section className="dash-stats-row" aria-label="Your stats">
+              <div className="stat-card">
+                <strong>{displayRating}</strong>
+                <span>Online rating</span>
+                <small>Elo moves vs real people only</small>
+              </div>
+              <div className="stat-card">
+                <strong>{stats.puzzleRating}</strong>
+                <span>Puzzle rating</span>
+                <small>{stats.solvedPuzzles.length} solved · best streak {stats.puzzleBestStreak}</small>
+              </div>
+              <div className="stat-card">
+                <strong>{winRate}%</strong>
+                <span>Win rate</span>
+                <small>{stats.wins}W · {stats.draws}D · {stats.losses}L</small>
+              </div>
+              <div className="stat-card">
+                <strong>{totalGames}</strong>
+                <span>Games played</span>
+                <small>{dailyDone ? "Daily puzzle done ✓" : "Daily puzzle waiting…"}</small>
+              </div>
+            </section>
+
+            <section className="dash-lower-grid">
+              <div className="dash-panel">
+                <div className="dash-head">
+                  <h3>🏆 Leaderboard</h3>
+                  <button className="link-button" onClick={() => go("leaderboard")}>View all</button>
+                </div>
+                {leaders.length === 0 ? (
+                  <p className="muted small">
+                    {account.configured
+                      ? "No rated players yet — be the first on the board."
+                      : "Sign in to see the leaderboard."}
+                  </p>
+                ) : (
+                  <ol className="dash-leaders">
+                    {leaders.slice(0, 5).map((p, i) => (
+                      <li key={p.id} className={profile?.id === p.id ? "me" : ""}>
+                        <span className="dash-rank">{["🥇", "🥈", "🥉"][i] ?? i + 1}</span>
+                        <span className="dash-leader-name">{p.username}{profile?.id === p.id ? " (you)" : ""}</span>
+                        <strong>{p.rating}</strong>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+
+              <div className="dash-panel">
+                <div className="dash-head"><h3>⚔️ Recommended opponents</h3></div>
+                {profile ? (
+                  recommended.length ? (
+                    <ul className="dash-opponents">
+                      {recommended.map((p) => (
+                        <li key={p.id}>
+                          <span className="dash-avatar dash-avatar-sm">{p.username.slice(0, 1).toUpperCase()}</span>
+                          <span className="dash-leader-name">{p.username}<small> · {p.rating} · similar skill</small></span>
+                          <button className="btn btn-small" onClick={() => go("friends")}>Challenge</button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="muted small">No other rated players yet. Invite a friend to play!</p>
+                  )
+                ) : (
+                  <>
+                    <p className="muted small">Sign in to get matched with players near your rating and earn Elo.</p>
+                    <button className="btn btn-primary" onClick={() => go("auth")}>Sign in free</button>
+                  </>
+                )}
+              </div>
+            </section>
           </div>
         )}
 
@@ -285,6 +475,8 @@ function ChessSynthApp() {
             sound={stats.sound}
             onSignIn={() => setView("auth")}
             initialGameId={onlineGameId}
+            initialTc={onlineTc}
+            autoFind={onlineAutoFind}
           />
         )}
         {view === "friends" && (
@@ -297,7 +489,23 @@ function ChessSynthApp() {
           />
         )}
         {view === "play" && (
-          <PlayView stats={stats} updateStats={updateStats} theme={stats.theme} onGameEnd={(input) => void account.recordGame(input)} />
+          <PlayView
+            stats={stats}
+            updateStats={updateStats}
+            theme={stats.theme}
+            onGameEnd={(input) => {
+              const last: LastGame = {
+                opponent: input.opponent,
+                opponentRating: input.opponentRating,
+                result: input.result,
+                color: input.color,
+                movesPgn: input.movesPgn,
+              };
+              setLastGame(last);
+              try { window.localStorage.setItem("chesssynth-last-game", JSON.stringify(last)); } catch { /* ignore */ }
+              void account.recordGame(input);
+            }}
+          />
         )}
         {view === "puzzles" && (
           <PuzzlesView
@@ -309,25 +517,32 @@ function ChessSynthApp() {
             onPuzzleResult={(solved, rating, first) => void account.recordPuzzle(solved, rating, first)}
           />
         )}
-        {view === "lessons" && <LessonsView theme={stats.theme} sound={stats.sound} />}
-        {view === "analysis" && <AnalysisView theme={stats.theme} sound={stats.sound} />}
+        {view === "lessons" && <LessonsView theme={stats.theme} sound={stats.sound} initialOpeningId={lessonId} />}
+        {view === "analysis" && <AnalysisView theme={stats.theme} sound={stats.sound} initialFen={analysisFen} />}
         {view === "leaderboard" && <LeaderboardView onSignIn={() => setView("auth")} />}
         {view === "profile" && <ProfileView stats={stats} onSignIn={() => setView("auth")} />}
         {view === "auth" && <AuthView onDone={() => setView("profile")} />}
 
         <footer className="footer">
           ChessSynth — original chess platform. Engine, puzzles and lessons built in.
-          {account.profile ? `Signed in as ${account.profile.username} — games saved to your account; rating comes from online games.` : "Guest mode: stats are stored locally in your browser. Sign in to save them to an account."}
+          {profile ? ` Signed in as ${profile.username} — games saved to your account; rating comes from online games.` : " Guest mode: stats are stored locally in your browser. Sign in to save them to an account."}
         </footer>
       </main>
       <nav className="bottom-nav" aria-label="Primary">
-        {NAV.filter((n) => ["home","online","play","puzzles","friends","profile"].includes(n.id)).map((item) => (
-          <button key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)}>
-<span className="bottom-nav-icon">{item.icon}
+        {([
+          { id: "home" as View, icon: "🏠", label: "Home" },
+          { id: "online" as View, icon: "♟️", label: "Online" },
+          { id: "play" as View, icon: "🤖", label: "Bots" },
+          { id: "puzzles" as View, icon: "🧩", label: "Puzzles" },
+          { id: "friends" as View, icon: "👥", label: "Friends" },
+          { id: "profile" as View, icon: "👤", label: "Profile" },
+        ]).map((item) => (
+          <button key={item.id} className={view === item.id ? "active" : ""} onClick={() => go(item.id)}>
+            <span className="bottom-nav-icon">{item.icon}
               {item.id === "friends" && pendingFriendRequests > 0 && (
                 <span className="nav-badge nav-badge-dot">{pendingFriendRequests}</span>
               )}
-            </span><small>{item.id === "online" ? "Online" : item.id === "play" ? "Bots" : item.id === "profile" ? "Profile" : item.label}</small>
+            </span><small>{item.label}</small>
           </button>
         ))}
       </nav>

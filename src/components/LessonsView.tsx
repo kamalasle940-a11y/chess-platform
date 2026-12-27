@@ -7,10 +7,10 @@ import { MoveList } from "./shared";
 import { OPENINGS, Opening } from "@/lib/openings";
 import { playSound } from "@/lib/sound";
 
-export default function LessonsView({ theme, sound }: { theme: string; sound: boolean }) {
-  const [opening, setOpening] = useState<Opening>(OPENINGS[0]);
+export default function LessonsView({ theme, sound, initialOpeningId }: { theme: string; sound: boolean; initialOpeningId?: string | null }) {
+  const [opening, setOpening] = useState<Opening>(() => OPENINGS.find((o) => o.id === initialOpeningId) ?? OPENINGS[0]);
   const [ply, setPly] = useState(0); // moves played
-  const [orientation, setOrientation] = useState<"w" | "b">("w");
+  const [orientation, setOrientation] = useState<"w" | "b">(() => (OPENINGS.find((o) => o.id === initialOpeningId)?.forColor === "Black" ? "b" : "w"));
   const [autoplay, setAutoplay] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 

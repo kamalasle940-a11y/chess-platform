@@ -54,17 +54,30 @@ export default function OnlineView({
   sound,
   onSignIn,
   initialGameId,
+  initialTc,
+  autoFind = false,
 }: {
   theme: string;
   sound: boolean;
   onSignIn: () => void;
   /** Game to open immediately (e.g. friend challenge sent/accepted). */
   initialGameId?: string | null;
+  /** Time control preselected from the home dashboard (minutes). */
+  initialTc?: number;
+  /** Start matchmaking immediately on mount (home "Start Game"). */
+  autoFind?: boolean;
 }) {
   const account = useAccount();
   const profile = account.profile;
   const [phase, setPhase] = useState<Phase>("lobby");
-  const [tc, setTc] = useState(5);
+  const [tc, setTc] = useState(() => {
+    if (initialTc && TIME_CONTROLS.some((t) => t.minutes === initialTc)) return initialTc;
+    try {
+      const saved = Number(window.localStorage.getItem("chesssynth-online-tc"));
+      if (TIME_CONTROLS.some((t) => t.minutes === saved)) return saved;
+    } catch { /* ignore */ }
+    return 5;
+  });
   const [game, setGame] = useState<OnlineGame | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -422,6 +435,19 @@ export default function OnlineView({
       clearInterval(poll);
     };
   }, [phase, tc, fetchGame, enterGame]);
+
+  // Remember the chosen time control for next time / home dashboard.
+  useEffect(() => {
+    try { window.localStorage.setItem("chesssynth-online-tc", String(tc)); } catch { /* ignore */ }
+  }, [tc]);
+
+  // Home dashboard "Start Game": jump straight into matchmaking once.
+  const autoFindDoneRef = useRef(false);
+  useEffect(() => {
+    if (!autoFind || autoFindDoneRef.current || !profile || phase !== "lobby") return;
+    autoFindDoneRef.current = true;
+    void findGame();
+  }, [autoFind, profile, phase, findGame]);
 
   const cancelSearch = useCallback(async () => {
     const supabase = getSupabase();
