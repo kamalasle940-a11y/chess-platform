@@ -145,8 +145,29 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     };
   }, [ensureProfile]);
 
-  const signUp = useCallback(async (email: string, password: string, username?: string) => {
+  // Presence heartbeat: friends see "online now" while this tab is open.
+  // Silently no-ops until schema3 (profiles.last_seen) has been run.
+  const profileId = profile?.id;
+  useEffect(() => {
     const supabase = getSupabase();
+    if (!supabase || !profileId) return;
+    const beat = () => {
+      if (document.visibilityState !== "visible") return;
+      void supabase
+        .from("profiles")
+        .update({ last_seen: new Date().toISOString() })
+        .eq("id", profileId);
+    };
+    beat();
+    const t = setInterval(beat, 30_000);
+    document.addEventListener("visibilitychange", beat);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", beat);
+    };
+  }, [profileId]);
+
+  const signUp = useCallback(async (email: string, password: string, username?: string) => {    const supabase = getSupabase();
     if (!supabase) return "Accounts are not configured yet.";
     const { data, error } = await supabase.auth.signUp({
       email,

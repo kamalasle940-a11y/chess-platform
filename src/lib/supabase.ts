@@ -10,6 +10,26 @@ export interface Profile {
   draws: number;
   puzzles_solved: number;
   created_at: string;
+  /** Presence heartbeat (schema3); null/absent before it is run. */
+  last_seen?: string | null;
+}
+
+export interface Friendship {
+  id: string;
+  requester_id: string;
+  addressee_id: string;
+  status: "pending" | "accepted";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GameChatMessage {
+  id: string;
+  game_id: string;
+  user_id: string;
+  username: string;
+  message: string;
+  created_at: string;
 }
 
 export interface GameRow {
@@ -45,6 +65,8 @@ export interface OnlineGame {
   last_move_at: string;
   draw_offer_by: string | null;
   challenge_code: string | null;
+  /** Set for direct friend challenges: who must accept to start. */
+  invited_id?: string | null;
   rematch_of: string | null;
   rematch_request_by: string | null;
   white_rating_change: number | null;

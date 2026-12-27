@@ -22,6 +22,14 @@ npm start       # serve the production build
   Moves sync via Supabase Realtime with polling fallback; Elo (K=32) is
   applied to both players exactly once by a server-side RPC — bot games
   stay unrated.
+- **Friends + in-game chat** — search players by username, send/accept/
+  decline/cancel friend requests (pending-count badge in the nav), friends
+  list with rating + online presence (`profiles.last_seen` heartbeat),
+  unfriend, view a friend's profile stats + head-to-head, and challenge a
+  friend directly to a rated game (pending challenge shows in Friends and
+  the Play Online lobby; accepting starts the clocks). Online games have a
+  chat panel: realtime + polling fallback, quick phrases, basic profanity
+  filter, 280-char cap; only the two players can read/post (RLS).
 - **Play vs Computer** — 8 difficulty levels (400–2500) powered by an
   original minimax engine (alpha-beta pruning, piece-square tables,
   quiescence search). Bullet 1/3, Blitz 5, Rapid 10 and Unlimited time
@@ -54,9 +62,11 @@ Next.js 15, React 19, TypeScript, chess.js for move rules. The engine
 ## Accounts setup (Supabase)
 
 1. Create a Supabase project and run `supabase/schema.sql`, then
-   `supabase/schema2.sql`, in the SQL editor (profiles/games, then
-   matchmaking/online_games + rating RPCs, all with row-level security;
-   schema2 also adds the tables to the Realtime publication).
+   `supabase/schema2.sql`, then `supabase/schema3.sql`, in the SQL editor
+   (profiles/games, then matchmaking/online_games + rating RPCs, then
+   friendships/game_chat/presence + friend-challenge RPCs, all with
+   row-level security; schema2/3 also add tables to the Realtime
+   publication).
 2. Copy `.env.example` to `.env.local` and fill in
    `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    (Project Settings → API). Set the same vars in Vercel for production.

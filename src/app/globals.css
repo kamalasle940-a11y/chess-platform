@@ -787,3 +787,36 @@ body{background:var(--bg)}
 .thinking-dots span:nth-child(2){animation-delay:.2s}
 .thinking-dots span:nth-child(3){animation-delay:.4s}
 @keyframes think-blink{0%,80%,100%{opacity:.15}40%{opacity:1}}
+
+/* ---------- Friends + game chat ---------- */
+.nav-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#e08a2e;color:#fff;font-size:.72rem;font-weight:800;line-height:1}
+.nav-item .nav-badge{margin-left:auto}
+.bottom-nav-icon{position:relative;display:inline-flex}
+.nav-badge-dot{position:absolute;top:-6px;right:-12px;min-width:17px;height:17px;font-size:.65rem}
+.friends-view{max-width:760px;margin:0 auto}
+.friend-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border,#45423e);border-radius:10px;margin-bottom:8px;background:rgba(255,255,255,.03);flex-wrap:wrap}
+.friend-main{flex:1;min-width:180px}
+.friend-name{font-weight:800;font-size:1rem;color:var(--text);text-decoration:none}
+.friend-name:hover{text-decoration:underline}
+.friend-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.challenge-row{border-color:rgba(129,182,76,.55);background:rgba(129,182,76,.1)}
+.presence-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#6f6a63;flex-shrink:0;vertical-align:middle}
+.presence-dot.online{background:#81b64c;box-shadow:0 0 0 3px rgba(129,182,76,.25)}
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:200;padding:18px}
+.modal-card{background:#373532;border:1px solid var(--border,#45423e);border-radius:16px;padding:22px;max-width:560px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.game-chat{margin-top:16px;border-top:1px solid var(--border,#45423e);padding-top:6px}
+.game-chat-head{display:flex;align-items:center;gap:8px}
+.game-chat-title{margin-bottom:8px}
+.game-chat-list{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:8px;background:#262421;border:1px solid var(--border,#45423e);border-radius:10px}
+.game-chat-empty{margin:4px}
+.chat-msg{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;background:rgba(255,255,255,.05);border-radius:8px;padding:6px 9px;max-width:92%}
+.chat-msg.mine{align-self:flex-end;background:rgba(129,182,76,.18)}
+.chat-msg-user{font-weight:800;font-size:.82rem;color:var(--accent)}
+.chat-msg.mine .chat-msg-user{color:#b7dd93}
+.chat-msg-text{word-break:break-word}
+.chat-msg-time{color:var(--muted);font-size:.72rem;margin-left:auto}
+.chat-quick-row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chat-quick{padding:5px 10px;font-size:.82rem;border-radius:999px}
+.chat-input-row{display:flex;gap:8px;align-items:center}
+.chat-count{color:var(--muted);font-size:.75rem;white-space:nowrap}
+@media (max-width:640px){.friend-actions{width:100%}.game-chat-list{max-height:180px}}

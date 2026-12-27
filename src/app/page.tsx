@@ -13,11 +13,13 @@ import AuthView from "@/components/AuthView";
 import LeaderboardView from "@/components/LeaderboardView";
 import ProfileView from "@/components/ProfileView";
 import OnlineView from "@/components/OnlineView";
+import FriendsView from "@/components/FriendsView";
+import { usePendingFriendRequests } from "@/lib/friends";
 import { AccountProvider, useAccount } from "@/lib/account";
 import { dailyPuzzle } from "@/lib/puzzles";
 import { Stats, DEFAULT_STATS, loadStats, saveStats } from "@/lib/storage";
 
-type View = "home" | "online" | "play" | "puzzles" | "lessons" | "analysis" | "leaderboard" | "profile" | "auth";
+type View = "home" | "online" | "play" | "puzzles" | "lessons" | "analysis" | "friends" | "leaderboard" | "profile" | "auth";
 
 const NAV: { id: View; label: string; icon: string; sub?: string; section?: string }[] = [
   { id: "home", label: "Home", icon: "🏠" },
@@ -26,7 +28,8 @@ const NAV: { id: View; label: string; icon: string; sub?: string; section?: stri
   { id: "puzzles", label: "Puzzles", icon: "🧩", section: "Learn" },
   { id: "lessons", label: "Lessons", icon: "📚" },
   { id: "analysis", label: "Analysis", icon: "🔬" },
-  { id: "leaderboard", label: "Leaderboard", icon: "🏆", section: "You" },
+  { id: "friends", label: "Friends", icon: "👥", section: "You" },
+  { id: "leaderboard", label: "Leaderboard", icon: "🏆" },
   { id: "profile", label: "My Profile", icon: "👤" },
 ];
 
@@ -43,6 +46,8 @@ function ChessSynthApp() {
   const [view, setView] = useState<View>("home");
   const [stats, setStats] = useState<Stats>(DEFAULT_STATS);
   const [dailyKey, setDailyKey] = useState(0);
+  const [onlineGameId, setOnlineGameId] = useState<string | null>(null);
+  const pendingFriendRequests = usePendingFriendRequests(account.profile?.id ?? null);
 
   useEffect(() => {
     setStats(loadStats());
@@ -100,6 +105,11 @@ function ChessSynthApp() {
               >
                 <span className="nav-icon">{item.icon}</span>
                 <span className="nav-label">{item.label}{item.sub && <small>{item.sub}</small>}</span>
+                {item.id === "friends" && pendingFriendRequests > 0 && (
+                  <span className="nav-badge" aria-label={`${pendingFriendRequests} pending friend requests`}>
+                    {pendingFriendRequests}
+                  </span>
+                )}
               </button>
             </span>
           ))}
@@ -270,7 +280,21 @@ function ChessSynthApp() {
         )}
 
         {view === "online" && (
-          <OnlineView theme={stats.theme} sound={stats.sound} onSignIn={() => setView("auth")} />
+          <OnlineView
+            theme={stats.theme}
+            sound={stats.sound}
+            onSignIn={() => setView("auth")}
+            initialGameId={onlineGameId}
+          />
+        )}
+        {view === "friends" && (
+          <FriendsView
+            onSignIn={() => setView("auth")}
+            onPlayGame={(gameId) => {
+              setOnlineGameId(gameId);
+              setView("online");
+            }}
+          />
         )}
         {view === "play" && (
           <PlayView stats={stats} updateStats={updateStats} theme={stats.theme} onGameEnd={(input) => void account.recordGame(input)} />
@@ -297,9 +321,13 @@ function ChessSynthApp() {
         </footer>
       </main>
       <nav className="bottom-nav" aria-label="Primary">
-        {NAV.filter((n) => ["home","online","play","puzzles","profile"].includes(n.id)).map((item) => (
+        {NAV.filter((n) => ["home","online","play","puzzles","friends","profile"].includes(n.id)).map((item) => (
           <button key={item.id} className={view === item.id ? "active" : ""} onClick={() => setView(item.id)}>
-            <span>{item.icon}</span><small>{item.id === "online" ? "Online" : item.id === "profile" ? "Profile" : item.label}</small>
+<span className="bottom-nav-icon">{item.icon}
+              {item.id === "friends" && pendingFriendRequests > 0 && (
+                <span className="nav-badge nav-badge-dot">{pendingFriendRequests}</span>
+              )}
+            </span><small>{item.id === "online" ? "Online" : item.id === "play" ? "Bots" : item.id === "profile" ? "Profile" : item.label}</small>
           </button>
         ))}
       </nav>

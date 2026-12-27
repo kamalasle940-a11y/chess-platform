@@ -4,6 +4,8 @@ import { toast } from "@/lib/toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import Board from "./Board";
+import GameChat from "./GameChat";
+import { fetchFriendsData } from "@/lib/friends";
 import { CapturedRow, MoveList, capturedFromFen, formatClock } from "./shared";
 import { useAccount } from "@/lib/account";
 import { getSupabase, type OnlineGame } from "@/lib/supabase";
@@ -51,10 +53,13 @@ export default function OnlineView({
   theme,
   sound,
   onSignIn,
+  initialGameId,
 }: {
   theme: string;
   sound: boolean;
   onSignIn: () => void;
+  /** Game to open immediately (e.g. friend challenge sent/accepted). */
+  initialGameId?: string | null;
 }) {
   const account = useAccount();
   const profile = account.profile;
@@ -70,6 +75,7 @@ export default function OnlineView({
   const [confirmResign, setConfirmResign] = useState(false);
   const [rematchWaiting, setRematchWaiting] = useState(false);
   const [resumeGame, setResumeGame] = useState<OnlineGame | null>(null);
+  const [pendingChallenges, setPendingChallenges] = useState<OnlineGame[]>([]);
 
   const gameRef = useRef<OnlineGame | null>(null);
   gameRef.current = game;
@@ -141,6 +147,69 @@ export default function OnlineView({
     if (!supabase) return null;
     const { data } = await supabase.from("online_games").select("*").eq("id", id).maybeSingle();
     return (data as OnlineGame) ?? null;
+  }, []);
+
+  // Open a specific game handed over from Friends (challenge sent/accepted).
+  const openedInitialRef = useRef("");
+  useEffect(() => {
+    if (!initialGameId || !profile || openedInitialRef.current === initialGameId) return;
+    openedInitialRef.current = initialGameId;
+    void fetchGame(initialGameId).then((g) => {
+      if (g) enterGame(g);
+    });
+  }, [initialGameId, profile, fetchGame, enterGame]);
+
+  // Pending friend challenges in the lobby (incoming + outgoing).
+  useEffect(() => {
+    if (!profile || phase !== "lobby") return;
+    let cancelled = false;
+    const load = () =>
+      fetchFriendsData(profile.id)
+        .then((d) => {
+          if (!cancelled) setPendingChallenges(d.challenges);
+        })
+        .catch(() => {
+          if (!cancelled) setPendingChallenges([]);
+        });
+    void load();
+    const poll = setInterval(load, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+    };
+  }, [profile, phase]);
+
+  const acceptFriendChallenge = useCallback(
+    async (g: OnlineGame) => {
+      const supabase = getSupabase();
+      if (!supabase) return;
+      setBusy(true);
+      const { data, error: rpcError } = await supabase.rpc("accept_friend_challenge", {
+        p_game_id: g.id,
+      });
+      setBusy(false);
+      if (rpcError) {
+        setError(rpcError.message);
+        return;
+      }
+      if (data) enterGame(data as OnlineGame);
+    },
+    [enterGame]
+  );
+
+  const declineFriendChallenge = useCallback(async (g: OnlineGame) => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    await supabase
+      .from("online_games")
+      .update({ status: "finished", end_reason: "challenge declined" })
+      .eq("id", g.id)
+      .eq("status", "waiting");
+    setPendingChallenges((prev) => prev.filter((c) => c.id !== g.id));
+    if (gameRef.current?.id === g.id) {
+      setGame(null);
+      setPhase("lobby");
+    }
   }, []);
 
   // Realtime updates for the current game (+ rematch inserts), with a
@@ -640,6 +709,44 @@ export default function OnlineView({
             </div>
           )}
 
+          {pendingChallenges.map((g) => {
+            const oppName = g.white_id === profile.id ? g.black_name : g.white_name;
+            const oppRating = g.white_id === profile.id ? g.black_rating : g.white_rating;
+            const incoming = g.invited_id === profile.id;
+            return (
+              <div className="message" key={g.id}>
+                ⚔️{" "}
+                {incoming ? (
+                  <>
+                    <strong>{oppName}</strong> ({oppRating ?? "?"}) challenged you ·{" "}
+                    {tcLabel(g.time_control)} rated.{" "}
+                    <button
+                      className="btn btn-primary btn-small"
+                      disabled={busy}
+                      onClick={() => void acceptFriendChallenge(g)}
+                    >
+                      Accept &amp; play
+                    </button>{" "}
+                    <button className="btn btn-small" onClick={() => void declineFriendChallenge(g)}>
+                      Decline
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    Waiting for <strong>{oppName}</strong> to accept your{" "}
+                    {tcLabel(g.time_control)} challenge…{" "}
+                    <button className="btn btn-small" onClick={() => enterGame(g)}>
+                      Open
+                    </button>{" "}
+                    <button className="btn btn-small" onClick={() => void declineFriendChallenge(g)}>
+                      Cancel
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })}
+
           <span className="field-label">Time control</span>
           <div className="chip-row">
             {TIME_CONTROLS.map((t) => (
@@ -710,6 +817,43 @@ export default function OnlineView({
         <button className="btn" onClick={backToLobby}>
           Back to lobby
         </button>
+      </div>
+    );
+  }
+
+  if (phase === "challenge" && game.status === "waiting" && game.invited_id) {
+    const oppName = myColor === "w" ? game.black_name : game.white_name;
+    const oppRating = myColor === "w" ? game.black_rating : game.white_rating;
+    const incoming = game.invited_id === profile.id;
+    return (
+      <div className="panel-card online-searching">
+        <div className="spinner" aria-label="Waiting" />
+        <h2>{incoming ? `⚔️ ${oppName ?? "A friend"} challenged you!` : `Waiting for ${oppName ?? "your friend"}…`}</h2>
+        <p className="muted">
+          {tcLabel(game.time_control)} rated game vs {oppName ?? "friend"} ({oppRating ?? "?"}).
+          You play {myColor === "w" ? "White ♔" : "Black ♚"}.
+          {incoming
+            ? " Accept to start the clocks."
+            : " They'll see the challenge in Friends / Play Online — the game starts when they accept."}
+        </p>
+        <div className="button-row online-center-row">
+          {incoming && (
+            <button
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => void acceptFriendChallenge(game)}
+            >
+              Accept &amp; play
+            </button>
+          )}
+          <button className="btn btn-danger" onClick={() => void declineFriendChallenge(game)}>
+            {incoming ? "Decline challenge" : "Cancel challenge"}
+          </button>
+          <button className="btn" onClick={backToLobby}>
+            Back to lobby
+          </button>
+        </div>
+        {error && <p className="auth-message">{error}</p>}
       </div>
     );
   }
@@ -924,6 +1068,7 @@ export default function OnlineView({
         {error && <p className="auth-message">{error}</p>}
         <span className="field-label">Moves</span>
         <MoveList moves={moveList} activePly={moveList.length - 1} />
+        <GameChat gameId={game.id} opponentName={oppName ?? "opponent"} />
       </div>
     </div>
   );
