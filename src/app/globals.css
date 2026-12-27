@@ -471,3 +471,63 @@ p { line-height: 1.5; }
   .clock { min-width: 84px; font-size: 1.1rem; }
   .level-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ---------- Accounts / leaderboard / profile ---------- */
+.sidebar-account { display: flex; }
+.account-signin { flex: 1; }
+.account-chip {
+  flex: 1;
+  background: var(--panel);
+  color: var(--text);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-weight: 700;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-chip:hover { background: var(--panel-2); }
+.panel-card {
+  background: var(--panel);
+  border-radius: var(--radius);
+  padding: 22px;
+  max-width: 820px;
+  margin: 0 auto;
+}
+.auth-card { max-width: 460px; }
+.auth-google { width: 100%; background: #fff; color: #1f1f1f; }
+.auth-divider {
+  text-align: center;
+  color: var(--muted);
+  margin: 16px 0;
+  font-size: 0.9rem;
+}
+.auth-form { display: flex; flex-direction: column; gap: 12px; }
+.auth-form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.auth-form input {
+  background: var(--bg-dark);
+  color: var(--text);
+  border: 2px solid var(--panel-2);
+  border-radius: 8px;
+  padding: 11px 12px;
+  font-size: 1rem;
+}
+.auth-form input:focus { outline: none; border-color: var(--accent); }
+.auth-message { color: #f0c674; margin: 0; }
+.link-button {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-weight: 700;
+  padding: 0;
+  font-size: inherit;
+}
+.link-button:hover { text-decoration: underline; }
+.leaderboard-table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.leaderboard-table th,
+.leaderboard-table td { text-align: left; padding: 9px 10px; }
+.leaderboard-table thead th { color: var(--muted); border-bottom: 2px solid var(--panel-2); }
+.leaderboard-table tbody tr:nth-child(even) { background: var(--bg-dark); }
+.leaderboard-table tbody tr.me { background: rgba(129, 182, 76, 0.22); font-weight: 700; }

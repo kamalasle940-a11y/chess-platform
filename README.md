@@ -1,8 +1,8 @@
 # ChessSynth ♞
 
 A complete chess.com-style web app with original branding: play vs computer,
-puzzles, opening lessons and an analysis board. No backend — stats live in
-your browser's localStorage.
+puzzles, opening lessons and an analysis board. Accounts + ratings via Supabase (optional — without env vars it runs
+guest-only with stats in localStorage).
 
 ## Run it
 
@@ -30,10 +30,27 @@ npm start       # serve the production build
 - **Board** — click-click and drag-and-drop moves, legal-move dots,
   capture rings, last-move/check highlights, promotion picker, coordinates,
   6 board themes, WebAudio sound effects with toggle, fully responsive.
-- **Stats** — game rating (Elo vs computer level), W/L/D record, puzzle
-  rating/streak/solved list, all persisted in localStorage.
+- **Accounts + ratings** — email/password and Google sign-in (Supabase
+  Auth), auto-created profile (username, 1200 starting rating), game
+  results vs the computer saved unrated (history + W/L/D, rating_change 0 —
+  game rating is reserved for online multiplayer), puzzle rating
+  saved on every rated puzzle, top-50 leaderboard (game + puzzle), and a
+  profile page with stats + recent games. Guest localStorage progress
+  merges into a new account on first sign-in; without Supabase env vars
+  the app stays fully playable in guest mode.
 
 ## Tech
 
 Next.js 15, React 19, TypeScript, chess.js for move rules. The engine
 (`src/lib/engine.ts`) is hand-written — no external engine binary.
+
+## Accounts setup (Supabase)
+
+1. Create a Supabase project and run `supabase/schema.sql` in the SQL editor
+   (creates `profiles` + `games` tables with row-level security).
+2. Copy `.env.example` to `.env.local` and fill in
+   `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   (Project Settings → API). Set the same vars in Vercel for production.
+3. For Google sign-in: enable Authentication → Providers → Google, and add
+   `https://<your-domain>/auth/callback` (plus `http://localhost:3000/auth/callback`
+   for local dev) under Authentication → URL Configuration → Redirect URLs.

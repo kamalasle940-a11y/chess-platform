@@ -5,7 +5,8 @@ import { Chess } from "chess.js";
 import Board from "./Board";
 import { CapturedRow, MoveList, capturedFromFen, formatClock } from "./shared";
 import { LEVELS, evaluateFen, findBestMove, findLevelMove } from "@/lib/engine";
-import { Stats, eloChange } from "@/lib/storage";
+import type { Stats } from "@/lib/storage";
+import type { RecordGameInput } from "@/lib/account";
 import { playSound } from "@/lib/sound";
 
 const TIME_CONTROLS = [
@@ -27,10 +28,13 @@ export default function PlayView({
   stats,
   updateStats,
   theme,
+  onGameEnd,
 }: {
   stats: Stats;
   updateStats: (fn: (s: Stats) => Stats) => void;
   theme: string;
+  /** Signed-in only: persist result/history to Supabase (no Elo for bot games). */
+  onGameEnd?: (input: RecordGameInput) => void;
 }) {
   const chessRef = useRef(new Chess());
   const [fen, setFen] = useState(chessRef.current.fen());
@@ -70,19 +74,26 @@ export default function PlayView({
       playSound(outcome === "win" ? "win" : outcome === "loss" ? "lose" : "draw", stats.sound);
       if (!recordedRef.current) {
         recordedRef.current = true;
-        const score = outcome === "win" ? 1 : outcome === "draw" ? 0.5 : 0;
-        const change = eloChange(stats.rating, level.rating, score as 0 | 0.5 | 1);
-        setMessage(`Rating ${change >= 0 ? "+" : ""}${change} → ${stats.rating + change}`);
+        // Bot games are unrated: history + W/L/D only, no Elo gain/loss.
+        // Rating is reserved for online multiplayer games.
+        setMessage("Bot game — no rating change. Rating is earned in online games.");
         updateStats((s) => ({
           ...s,
-          rating: Math.max(100, s.rating + eloChange(s.rating, level.rating, score as 0 | 0.5 | 1)),
           wins: s.wins + (outcome === "win" ? 1 : 0),
           losses: s.losses + (outcome === "loss" ? 1 : 0),
           draws: s.draws + (outcome === "draw" ? 1 : 0),
         }));
+        onGameEnd?.({
+          opponent: `Computer · Level ${level.level} ${level.name}`,
+          opponentRating: level.rating,
+          result: outcome,
+          color: playerColor,
+          timeControl: TIME_CONTROLS[tcIdx].label,
+          movesPgn: chessRef.current.pgn(),
+        });
       }
     },
-    [level.rating, stats.rating, stats.sound, updateStats]
+    [level, onGameEnd, playerColor, stats.sound, tcIdx, updateStats]
   );
 
   const checkGameEnd = useCallback((): boolean => {
@@ -278,7 +289,7 @@ export default function PlayView({
 
   function playerBar(color: "w" | "b") {
     const isPlayer = color === playerColor;
-    const name = isPlayer ? `You (${stats.rating})` : `Computer · Level ${level.level} ${level.name} (${level.rating})`;
+    const name = isPlayer ? "You" : `Computer · Level ${level.level} ${level.name} (${level.rating})`;
     const pieces = color === "w" ? captured.byWhite : captured.byBlack;
     const capturedColor = color === "w" ? "b" : "w";
     const advantage = color === "w" ? captured.diff : -captured.diff;
@@ -352,7 +363,9 @@ export default function PlayView({
               ▶ Start game
             </button>
             <p className="muted">
-              Your rating: <strong>{stats.rating}</strong> · {stats.wins}W / {stats.losses}L / {stats.draws}D
+              Online rating: <strong>{stats.rating}</strong> · vs computer {stats.wins}W / {stats.losses}L / {stats.draws}D
+              <br />
+              Bot games are unrated — they don't change your rating.
             </p>
           </>
         )}

@@ -6,10 +6,14 @@ import PlayView from "@/components/PlayView";
 import PuzzlesView from "@/components/PuzzlesView";
 import LessonsView from "@/components/LessonsView";
 import AnalysisView from "@/components/AnalysisView";
+import AuthView from "@/components/AuthView";
+import LeaderboardView from "@/components/LeaderboardView";
+import ProfileView from "@/components/ProfileView";
+import { AccountProvider, useAccount } from "@/lib/account";
 import { dailyPuzzle } from "@/lib/puzzles";
 import { Stats, DEFAULT_STATS, loadStats, saveStats } from "@/lib/storage";
 
-type View = "home" | "play" | "puzzles" | "lessons" | "analysis";
+type View = "home" | "play" | "puzzles" | "lessons" | "analysis" | "leaderboard" | "profile" | "auth";
 
 const NAV: { id: View; label: string; icon: string }[] = [
   { id: "home", label: "Home", icon: "🏠" },
@@ -17,9 +21,20 @@ const NAV: { id: View; label: string; icon: string }[] = [
   { id: "puzzles", label: "Puzzles", icon: "🧩" },
   { id: "lessons", label: "Lessons", icon: "📚" },
   { id: "analysis", label: "Analysis", icon: "🔬" },
+  { id: "leaderboard", label: "Leaderboard", icon: "🏆" },
+  { id: "profile", label: "My Profile", icon: "👤" },
 ];
 
 export default function Home() {
+  return (
+    <AccountProvider>
+      <ChessSynthApp />
+    </AccountProvider>
+  );
+}
+
+function ChessSynthApp() {
+  const account = useAccount();
   const [view, setView] = useState<View>("home");
   const [stats, setStats] = useState<Stats>(DEFAULT_STATS);
   const [dailyKey, setDailyKey] = useState(0);
@@ -27,6 +42,27 @@ export default function Home() {
   useEffect(() => {
     setStats(loadStats());
   }, []);
+
+  // Signed in: the DB profile is the source of truth for rating/record.
+  // Mirror it into local stats (puzzle Elo starts from it; online rating
+  // is display-only here since bot games are unrated), and guest mode
+  // keeps working offline afterwards.
+  const profile = account.profile;
+  useEffect(() => {
+    if (!profile) return;
+    setStats((prev) => {
+      const next = {
+        ...prev,
+        rating: profile.rating,
+        puzzleRating: profile.puzzle_rating,
+        wins: profile.wins,
+        losses: profile.losses,
+        draws: profile.draws,
+      };
+      saveStats(next);
+      return next;
+    });
+  }, [profile]);
 
   const updateStats = useCallback((fn: (s: Stats) => Stats) => {
     setStats((prev) => {
@@ -59,8 +95,19 @@ export default function Home() {
             </button>
           ))}
         </nav>
+        <div className="sidebar-account">
+          {account.profile ? (
+            <button className="account-chip" onClick={() => setView("profile")}>
+              👤 {account.profile.username} · <strong>{account.profile.rating}</strong>
+            </button>
+          ) : (
+            <button className="btn btn-primary account-signin" onClick={() => setView("auth")}>
+              {account.loading ? "Loading…" : "Sign in"}
+            </button>
+          )}
+        </div>
         <div className="sidebar-stats">
-          <div>♟️ Rating <strong>{stats.rating}</strong></div>
+          <div>♟️ Online rating <strong>{stats.rating}</strong></div>
           <div>🧩 Puzzles <strong>{stats.puzzleRating}</strong> 🔥{stats.puzzleStreak}</div>
         </div>
         <div className="sidebar-settings">
@@ -115,8 +162,8 @@ export default function Home() {
                 <div className="stat-cards">
                   <div className="stat-card">
                     <strong>{stats.rating}</strong>
-                    <span>Game rating</span>
-                    <small>{stats.wins}W · {stats.losses}L · {stats.draws}D</small>
+                    <span>Online rating</span>
+                    <small>{stats.wins}W · {stats.losses}L · {stats.draws}D vs computer · bot games unrated</small>
                   </div>
                   <div className="stat-card">
                     <strong>{stats.puzzleRating}</strong>
@@ -174,7 +221,9 @@ export default function Home() {
           </div>
         )}
 
-        {view === "play" && <PlayView stats={stats} updateStats={updateStats} theme={stats.theme} />}
+        {view === "play" && (
+          <PlayView stats={stats} updateStats={updateStats} theme={stats.theme} onGameEnd={(input) => void account.recordGame(input)} />
+        )}
         {view === "puzzles" && (
           <PuzzlesView
             key={dailyKey}
@@ -182,14 +231,18 @@ export default function Home() {
             updateStats={updateStats}
             theme={stats.theme}
             initialDaily={dailyKey > 0}
+            onPuzzleResult={(solved, rating, first) => void account.recordPuzzle(solved, rating, first)}
           />
         )}
         {view === "lessons" && <LessonsView theme={stats.theme} sound={stats.sound} />}
         {view === "analysis" && <AnalysisView theme={stats.theme} sound={stats.sound} />}
+        {view === "leaderboard" && <LeaderboardView onSignIn={() => setView("auth")} />}
+        {view === "profile" && <ProfileView stats={stats} onSignIn={() => setView("auth")} />}
+        {view === "auth" && <AuthView onDone={() => setView("profile")} />}
 
         <footer className="footer">
           ChessSynth — original chess platform. Engine, puzzles and lessons built in.
-          Your stats are stored locally in your browser.
+          {account.profile ? `Signed in as ${account.profile.username} — games saved to your account; rating comes from online games.` : "Guest mode: stats are stored locally in your browser. Sign in to save them to an account."}
         </footer>
       </main>
     </div>

@@ -12,11 +12,14 @@ export default function PuzzlesView({
   updateStats,
   theme,
   initialDaily = false,
+  onPuzzleResult,
 }: {
   stats: Stats;
   updateStats: (fn: (s: Stats) => Stats) => void;
   theme: string;
   initialDaily?: boolean;
+  /** Signed-in only: persist puzzle rating/solve to Supabase. */
+  onPuzzleResult?: (solved: boolean, puzzleRating: number, firstSolve: boolean) => void;
 }) {
   const [puzzle, setPuzzle] = useState<Puzzle>(() => (initialDaily ? dailyPuzzle() : PUZZLES[0]));
   const [isDaily, setIsDaily] = useState(initialDaily);
@@ -79,6 +82,7 @@ export default function PuzzlesView({
         ? `Solved! Puzzle rating ${change >= 0 ? "+" : ""}${change} → ${stats.puzzleRating + change}`
         : `Puzzle rating ${change} → ${stats.puzzleRating + change}`
     );
+    onPuzzleResult?.(solved, puzzle.rating, solved && !stats.solvedPuzzles.includes(puzzle.id));
   }
 
   function handleMove(from: string, to: string, promotion?: string): boolean {
